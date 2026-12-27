@@ -32,7 +32,7 @@ auto_tg = st.sidebar.checkbox("BUY/SELL सिग्नल आते ही अ�
 
 def send_telegram(msg):
     if tg_token and tg_chat_id:
-        url = f"https://telegram.org{tg_token.strip()}/sendMessage"
+        url = "https://telegram.org" + tg_token.strip() + "/sendMessage"
         try:
             r = requests.post(url, json={"chat_id": tg_chat_id.strip(), "text": msg, "parse_mode": "Markdown"}, timeout=8)
             return r.status_code == 200
@@ -49,9 +49,8 @@ if st.sidebar.button("🔔 Test Telegram Connection"):
 @st.cache_data(ttl=30)
 def get_binance_data(sym, interval):
     endpoints = [
-        f"https://binance.vision{sym}&interval={interval}&limit=100",
-        f"https://binance.com{sym}&interval={interval}&limit=100",
-        f"https://binance.us{sym}&interval={interval}&limit=100"
+        "https://binance.vision" + sym + "&interval=" + interval + "&limit=100",
+        "https://binance.com" + sym + "&interval=" + interval + "&limit=100"
     ]
     for url in endpoints:
         try:
@@ -83,7 +82,6 @@ def get_yf_data(sym, interval):
     except Exception:
         return pd.DataFrame(), ""
 
-# Fetch Data with Automatic Fallback
 feed_status = ""
 if source == "BINANCE":
     df, feed_status = get_binance_data(b_sym, timeframe)
@@ -181,24 +179,24 @@ st.subheader("💬 Ask Shera AI (शेर से पूछें)")
 top_zone = heatmap_data.sort_values(by="Volume", ascending=False).iloc[0]["Zone_Label"]
 trend_status = "Bullish (ऊपर की तरफ)" if price > ema50 else "Bearish (नीचे की तरफ)"
 
-user_q = st.text_input("Shera से मार्केट, एंट्री या स्टॉप-लॉस के बारे में पूछें (जैसे: 'क्या अभी buy करूँ?', 'trend कैसा है?', 'SL कहाँ लगाऊँ?'):")
+user_q = st.text_input("Shera से मार्केट, एंट्री या स्टॉप-लॉस के बारे में पूछें:")
 if user_q:
     q = user_q.lower()
     if any(w in q for w in ["buy", "sell", "trade", "करूँ", "ले लूँ", "entry", "एंट्री"]):
         if "BUY" in signal:
-            ans = f"🦁 **Shera की राय:** अभी **{selected_label}** मजबूत Support (${support:,.2f}) के पास है और ट्रेंड भी ऊपर का है। **BUY** का मौका बन रहा है—Entry `${price:,.2f}` के आसपास, SL `${sl:,.2f}` और Target `${tp:,.2f}` रख सकते हैं।"
+            ans = f"🦁 **Shera की राय:** अभी **{selected_label}** मजबूत Support (${support:,.2f}) के पास है। **BUY** सेटअप: Entry `${price:,.2f}`, SL `${sl:,.2f}`, Target `${tp:,.2f}`।"
         elif "SELL" in signal:
-            ans = f"🦁 **Shera की राय:** अभी कीमत Resistance (${resistance:,.2f}) पर टकरा रही है और ट्रेंड कमजोर है। **SELL** का सेटअप है—Entry `${price:,.2f}`, SL `${sl:,.2f}` और Target `${tp:,.2f}` रखें।"
+            ans = f"🦁 **Shera की राय:** कीमत Resistance (${resistance:,.2f}) के पास है। **SELL** सेटअप: Entry `${price:,.2f}`, SL `${sl:,.2f}`, Target `${tp:,.2f}`।"
         else:
-            ans = f"🦁 **Shera की सलाह:** अभी जल्दबाज़ी न करें (`WAIT`)। कीमत अभी Support (`${support:,.2f}`) और Resistance (`${resistance:,.2f}`) के बीच में झूल रही है।"
+            ans = f"🦁 **Shera की सलाह:** अभी `WAIT` करें। कीमत Support (`${support:,.2f}`) और Resistance (`${resistance:,.2f}`) के बीच में है।"
     elif any(w in q for w in ["trend", "ट्रेंड", "किधर", "कहाँ", "direction"]):
-        ans = f"🦁 **Shera Trend Report:** {timeframe} चार्ट पर अभी मार्केट **{trend_status}** है क्योंकि लाइव प्राइस (`${price:,.2f}`) 50-EMA (`${ema50:,.2f}`) के {'ऊपर' if price > ema50 else 'नीचे'} चल रहा है।"
+        ans = f"🦁 **Shera Trend Report:** {timeframe} चार्ट पर मार्केट **{trend_status}** है।"
     elif any(w in q for w in ["sl", "stop", "लॉस", "target", "टारगेट", "level", "लेवल"]):
-        ans = f"🦁 **Shera Levels:** अभी मुख्य Support **`${support:,.2f}`** पर है और Resistance **`${resistance:,.2f}`** पर है। सुरक्षित स्टॉप-लॉस कम से कम **`${atr * atr_mult:,.2f}`** की दूरी पर रखें।"
+        ans = f"🦁 **Shera Levels:** Support **`${support:,.2f}`** | Resistance **`${resistance:,.2f}`** | सुरक्षित SL दूरी: **`${atr * atr_mult:,.2f}`**।"
     elif any(w in q for w in ["heat", "liquidity", "लिक्विडिटी", "volume", "वॉल्यूम"]):
-        ans = f"🦁 **Shera Heatmap:** सबसे ज़्यादा वॉल्यूम और लिक्विडिटी **`{top_zone}`** ज़ोन में जमा है।"
+        ans = f"🦁 **Shera Heatmap:** सबसे ज़्यादा वॉल्यूम **`{top_zone}`** ज़ोन में है।"
     else:
-        ans = f"🦁 **Shera Summary ({selected_label}):** Live Price: **`${price:,.2f}`** | Trend: **{trend_status}** | Signal: **{signal}** | Hot Liquidity Zone: **`{top_zone}`**।"
+        ans = f"🦁 **Shera Summary:** Price: **`${price:,.2f}`** | Trend: **{trend_status}** | Signal: **{signal}** | Hot Zone: **`{top_zone}`**।"
     st.info(ans)
 
 # Build Telegram Card
@@ -221,5 +219,9 @@ if auto_tg and ("BUY" in signal or "SELL" in signal):
             st.toast("Telegram पर ऑटो-सिग्नल भेज दिया गया!", icon="📲")
 
 if st.button("📲 Send Signal & Heatmap Card to Telegram"):
-    if send_telegram(card):
-    
+    ok = send_telegram(card)
+    if ok:
+        st.toast("Telegram पर सिग्नल भेज दिया गया!", icon="✅")
+    if not ok:
+        st.error("पहले बाईं तरफ के Sidebar में Telegram Bot Token और Chat ID डालें।")
+        
