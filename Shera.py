@@ -8,7 +8,7 @@ from datetime import datetime
 st.set_page_config(page_title="Shera AI Trading Bot", page_icon="🦁", layout="wide")
 
 st.title("🦁 Shera AI Trading Bot")
-st.caption("Binance Live Crypto + Gold • Liquidity Heatmap + Telegram Auto-Alert")
+st.caption("Binance Live Crypto + Gold • Liquidity Heatmap + Shera AI Chat")
 
 # Sidebar Settings
 st.sidebar.header("⚙️ Bot Settings")
@@ -48,23 +48,27 @@ if st.sidebar.button("🔔 Test Telegram Connection"):
 
 @st.cache_data(ttl=30)
 def get_binance_data(sym, interval):
-    url = f"https://binance.com{sym}&interval={interval}&limit=100"
-    try:
-        res = requests.get(url, timeout=8)
-        data = res.json()
-        if not isinstance(data, list) or len(data) == 0:
-            return pd.DataFrame()
-        df = pd.DataFrame(data, columns=[
-            "Open_time", "Open", "High", "Low", "Close", "Volume",
-            "Close_time", "Quote_av", "Trades", "Tb_base_av", "Tb_quote_av", "Ignore"
-        ])
-        df["Time"] = pd.to_datetime(df["Open_time"], unit="ms")
-        df.set_index("Time", inplace=True)
-        for col in ["Open", "High", "Low", "Close", "Volume"]:
-            df[col] = df[col].astype(float)
-        return df[["Open", "High", "Low", "Close", "Volume"]]
-    except Exception:
-        return pd.DataFrame()
+    endpoints = [
+        f"https://binance.vision{sym}&interval={interval}&limit=100",
+        f"https://binance.com{sym}&interval={interval}&limit=100"
+    ]
+    for url in endpoints:
+        try:
+            res = requests.get(url, timeout=8)
+            data = res.json()
+            if isinstance(data, list) and len(data) > 0:
+                df = pd.DataFrame(data, columns=[
+                    "Open_time", "Open", "High", "Low", "Close", "Volume",
+                    "Close_time", "Quote_av", "Trades", "Tb_base_av", "Tb_quote_av", "Ignore"
+                ])
+                df["Time"] = pd.to_datetime(df["Open_time"], unit="ms")
+                df.set_index("Time", inplace=True)
+                for col in ["Open", "High", "Low", "Close", "Volume"]:
+                    df[col] = df[col].astype(float)
+                return df[["Open", "High", "Low", "Close", "Volume"]]
+        except Exception:
+            continue
+    return pd.DataFrame()
 
 @st.cache_data(ttl=60)
 def get_yf_data(sym, interval):
@@ -96,6 +100,7 @@ support = float(df["Low"].iloc[-21:-1].min())
 last = df.iloc[-1]
 price = float(last["Close"])
 atr = float(last["ATR"])
+ema20 = float(last["EMA20"])
 ema50 = float(last["EMA50"])
 
 # Smart Signal Logic
@@ -155,8 +160,34 @@ st.divider()
 st.subheader(f"📊 {selected_label} ({timeframe}) Live Chart")
 st.line_chart(df[["Close", "EMA20", "EMA50"]].tail(60))
 
-# Build Telegram Card
+st.divider()
+
+# Ask Shera AI Chat Assistant
+st.subheader("💬 Ask Shera AI (शेर से पूछें)")
 top_zone = heatmap_data.sort_values(by="Volume", ascending=False).iloc[0]["Zone_Label"]
+trend_status = "Bullish (ऊपर की तरफ)" if price > ema50 else "Bearish (नीचे की तरफ)"
+
+user_q = st.text_input("Shera से मार्केट, एंट्री या स्टॉप-लॉस के बारे में पूछें (जैसे: 'क्या अभी buy करूँ?', 'trend कैसा है?', 'SL कहाँ लगाऊँ?'):")
+if user_q:
+    q = user_q.lower()
+    if any(w in q for w in ["buy", "sell", "trade", "करूँ", "ले लूँ", "entry", "एंट्री"]):
+        if "BUY" in signal:
+            ans = f"🦁 **Shera की राय:** अभी **{selected_label}** मजबूत Support (${support:,.2f}) के पास है और ट्रेंड भी ऊपर का है। **BUY** का मौका बन रहा है—Entry `${price:,.2f}` के आसपास, SL `${sl:,.2f}` और Target `${tp:,.2f}` रख सकते हैं।"
+        elif "SELL" in signal:
+            ans = f"🦁 **Shera की राय:** अभी कीमत Resistance (${resistance:,.2f}) पर टकरा रही है और ट्रेंड कमजोर है। **SELL** का सेटअप है—Entry `${price:,.2f}`, SL `${sl:,.2f}` और Target `${tp:,.2f}` रखें।"
+        else:
+            ans = f"🦁 **Shera की सलाह:** अभी जल्दबाज़ी न करें (`WAIT`)। कीमत अभी Support (`${support:,.2f}`) और Resistance (`${resistance:,.2f}`) के बीच में झूल रही है। बीच में ट्रेड लेने से स्टॉप-लॉस हिट होने का खतरा रहता है।"
+    elif any(w in q for w in ["trend", "ट्रेंड", "किधर", "कहाँ", "direction"]):
+        ans = f"🦁 **Shera Trend Report:** {timeframe} चार्ट पर अभी मार्केट **{trend_status}** है क्योंकि लाइव प्राइस (`${price:,.2f}`) 50-EMA (`${ema50:,.2f}`) के {'ऊपर' if price > ema50 else 'नीचे'} चल रहा है।"
+    elif any(w in q for w in ["sl", "stop", "लॉस", "target", "टारगेट", "level", "लेवल"]):
+        ans = f"🦁 **Shera Levels:** अभी मुख्य Support **`${support:,.2f}`** पर है और Resistance **`${resistance:,.2f}`** पर है। मौजूदा ATR (`${atr:,.2f}`) के हिसाब से सुरक्षित स्टॉप-लॉस कम से कम **`${atr * atr_mult:,.2f}`** की दूरी पर रखना चाहिए।"
+    elif any(w in q for w in ["heat", "liquidity", "लिक्विडिटी", "volume", "वॉल्यूम"]):
+        ans = f"🦁 **Shera Heatmap:** सबसे ज़्यादा वॉल्यूम और लिक्विडिटी **`{top_zone}`** ज़ोन में जमा है। प्राइस इस ज़ोन के पास आने पर तेज़ रिएक्शन दे सकता है।"
+    else:
+        ans = f"🦁 **Shera Summary ({selected_label}):** Live Price: **`${price:,.2f}`** | Trend: **{trend_status}** | Signal: **{signal}** | Hot Liquidity Zone: **`{top_zone}`**।"
+    st.info(ans)
+
+# Build Telegram Card
 card = (
     f"🦁 *SHERA AI TRADE CARD*\n"
     f"• *Asset:* {selected_label} ({timeframe})\n"
