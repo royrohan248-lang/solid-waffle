@@ -224,4 +224,3 @@ if st.button("📲 Send Signal & Heatmap Card to Telegram"):
     if send_telegram(card):
         st.toast("Telegram पर सिग्नल और हीटमैप भेज दिया गया!", icon="✅")
     else:
-    
