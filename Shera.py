@@ -1,51 +1,77 @@
+import streamlit as st
 import yfinance as yf
-from openai import OpenAI
+import requests
+import pandas as pd
 
-# 1. DeepSeek AI Setup
-client = OpenAI(
-    api_key="YAHAN_APNI_DEEPSEEK_API_KEY_DALEIN", 
-    base_url="https://deepseek.com"
-)
+st.set_page_config(page_title="Shera Pro Scanner", page_icon="🦁")
+st.title("🦁 Shera Pro: Binance + US Market + Heatmap")
 
-# 2. US Market Data Fetch Karne Ka Function
-def get_us_market_data(symbol="NVDA"):
-    ticker = yf.Ticker(symbol)
-    # 15-minute ke timeframe par pichle 5 din ka data
-    df = ticker.history(period="5d", interval="15m")
-    
-    latest_close = round(df['Close'].iloc[-1], 2)
-    high_level = round(df['High'].tail(20).max(), 2)
-    low_level = round(df['Low'].tail(20).min(), 2)
-    
-    return f"Symbol: {symbol} | Current Price: ${latest_close} | Recent Resistance: ${high_level} | Recent Support: ${low_level}"
+# 1. Market Chunein
+market_type = st.radio("Market Chunein:", ["Binance Crypto", "US Market & Gold"])
 
-# 3. DeepSeek Se Deep Trading Analysis Karwana
-def ask_shera_deepseek(market_info):
-    prompt = f"""
-    Tu 'Shera' ek expert US Market AI trader hai. Niche diye gaye data ka deep analysis kar:
-    {market_info}
-    
-    Sirf tabhi BUY ya SELL bata jab price Support ya Resistance ke paas ho. 
-    Chhota aur clear jawab de:
-    1. Signal (BUY / SELL / WAIT)
-    2. Entry Price
-    3. Stop Loss (thoda wide rakhein taaki sweep na ho)
-    4. Target
-    5. Short Logic (Hinglish mein)
-    """
-    
-    response = client.chat.completions.create(
-        model="deepseek-chat", # Deep reasoning ke liye 'deepseek-reasoner' bhi use kar sakte hain
-        messages=[
-            {"role": "system", "content": "You are Shera, a professional quantitative trading AI."},
-            {"role": "user", "content": prompt}
-        ]
-    )
-    return response.choices[0].message.content
+if market_type == "Binance Crypto":
+    symbol = st.selectbox("Coin Chunein:", ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT"])
+else:
+    symbol = st.selectbox("Asset Chunein:", ["^IXIC", "^GSPC", "NVDA", "AAPL", "GC=F"])
 
-# --- Test Run ---
-us_data = get_us_market_data("^IXIC") # NASDAQ check karne ke liye
-print("Market Data:", us_data)
+# 2. Scan Button
+if st.button("🔍 Live Scan & Heatmap Dekhein"):
+    with st.spinner(f"{symbol} ka live data aur liquidity heatmap nikal raha hai..."):
+        try:
+            if market_type == "Binance Crypto":
+                # Direct Binance API (No API Key Needed)
+                api_url = "https://binance.com" + symbol + "&interval=15m&limit=50"
+                res = requests.get(api_url).json()
+                df = pd.DataFrame(res, columns=[
+                    'time', 'Open', 'High', 'Low', 'Close', 'Volume',
+                    'ct', 'qav', 'trades', 'tbbav', 'tbqav', 'ig'
+                ])
+                for col in ['Open', 'High', 'Low', 'Close', 'Volume']:
+                    df[col] = df[col].astype(float)
+            else:
+                # US Market & Gold (Yahoo Finance)
+                df = yf.Ticker(symbol).history(period="5d", interval="15m")
 
-shera_signal = ask_shera_deepseek(us_data)
-print("\nShera AI Analysis:\n", shera_signal)
+            # Calculations
+            price = round(df['Close'].iloc[-1], 2)
+            resistance = round(df['High'].tail(20).max(), 2)
+            support = round(df['Low'].tail(20).min(), 2)
+            atr = round((df['High'] - df['Low']).tail(14).mean(), 2)
+            
+            # Heatmap Magnet (Sabse zyada volume wala price zone)
+            top_vol = df.nlargest(3, 'Volume')
+            heatmap_magnet = round(top_vol['Close'].mean(), 2)
+
+            # Signal Logic
+            if price <= support + (atr * 0.6):
+                signal = "🟢 BUY (Near Support + Liquidity Bounce)"
+                sl = round(support - (atr * 1.5), 2)
+                target = max(round(price + (atr * 3.0), 2), heatmap_magnet)
+            elif price >= resistance - (atr * 0.6):
+                signal = "🔴 SELL (Near Resistance + Liquidity Sweep)"
+                sl = round(resistance + (atr * 1.5), 2)
+                target = min(round(price - (atr * 3.0), 2), heatmap_magnet)
+            else:
+                signal = "🟡 WAIT (Price Beech Mein Range Kar Raha Hai)"
+                sl = "N/A"
+                target = heatmap_magnet
+
+            # Screen par Result Dikhayein
+            st.subheader(f"📊 Result: {symbol}")
+            st.info(f"**Signal:** {signal}")
+            
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Current Price", f"${price}")
+            c2.metric("🔥 Heatmap Magnet", f"${heatmap_magnet}")
+            c3.metric("ATR (Sweep Filter)", f"${atr}")
+
+            c4, c5, c6 = st.columns(3)
+            c4.metric("Support", f"${support}")
+            c5.metric("Resistance", f"${resistance}")
+            c6.metric("Wide Stop Loss", f"${sl}" if sl != "N/A" else "WAIT")
+
+            st.line_chart(df['Close'])
+
+        except Exception as e:
+            st.error(f"Error aaya: {e}")
+            
